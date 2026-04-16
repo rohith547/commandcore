@@ -1,0 +1,352 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model AllowedUser {
+  id         String   @id @default(cuid())
+  telegramId String   @unique
+  username   String?
+  addedAt    DateTime @default(now())
+  isActive   Boolean  @default(true)
+  notes      String?
+}
+
+model Job {
+  id           String    @id @default(cuid())
+  actionType   String
+  status       String    @default("queued")
+  input        String?
+  output       String?
+  errorMessage String?
+  errorStack   String?
+  attempts     Int       @default(0)
+  maxAttempts  Int       @default(3)
+  createdAt    DateTime  @default(now())
+  startedAt    DateTime?
+  completedAt  DateTime?
+  durationMs   Int?
+  triggeredBy  String
+  correlationId String?
+  logs         JobLog[]
+
+  @@index([status])
+  @@index([actionType])
+  @@index([createdAt])
+}
+
+model JobLog {
+  id        String   @id @default(cuid())
+  jobId     String
+  level     String
+  message   String
+  meta      String?
+  timestamp DateTime @default(now())
+  job       Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([jobId])
+}
+
+model Alert {
+  id          String    @id @default(cuid())
+  severity    String
+  title       String
+  message     String
+  source      String?
+  jobId       String?
+  isRead      Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+  readAt      DateTime?
+  dedupKey    String?
+  dedupCount  Int       @default(1)
+
+  @@index([severity])
+  @@index([isRead])
+  @@index([createdAt])
+  @@index([dedupKey])
+}
+
+model CommandAudit {
+  id            String   @id @default(cuid())
+  telegramId    String
+  username      String?
+  command       String
+  rawInput      String?
+  wasAuthorized Boolean
+  response      String?
+  timestamp     DateTime @default(now())
+
+  @@index([telegramId])
+  @@index([timestamp])
+}
+
+model AppSetting {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  value       String
+  description String?
+  updatedAt   DateTime @updatedAt
+}
+
+model FeatureFlag {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  enabled     Boolean  @default(false)
+  description String?
+  updatedAt   DateTime @updatedAt
+}
+
+model Task {
+  id          String    @id @default(cuid())
+  title       String
+  category    String    @default("general")
+  priority    String    @default("medium")
+  status      String    @default("pending")
+  phoneNumber String?
+  callId      String?
+  createdBy   String
+  createdAt   DateTime  @default(now())
+  completedAt DateTime?
+  dueDate     DateTime?
+
+  @@index([createdBy])
+  @@index([status])
+  @@index([priority])
+}
+
+model CronJob {
+  id          String    @id @default(cuid())
+  name        String    @unique
+  schedule    String
+  actionType  String
+  params      String?
+  enabled     Boolean   @default(true)
+  lastRunAt   DateTime?
+  nextRunAt   DateTime?
+  createdBy   String
+  createdAt   DateTime  @default(now())
+
+  @@index([enabled])
+}
+
+model AlertRule {
+  id             String   @id @default(cuid())
+  name           String   @unique
+  conditionJson  String
+  actionType     String
+  actionParams   String?
+  enabled        Boolean  @default(true)
+  triggeredCount Int      @default(0)
+  createdBy      String
+  createdAt      DateTime @default(now())
+
+  @@index([enabled])
+}
+
+model WebhookEvent {
+  id          String   @id @default(cuid())
+  source      String
+  eventType   String?
+  payloadJson String
+  processed   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  @@index([source])
+  @@index([processed])
+  @@index([createdAt])
+}
+
+model PingCheck {
+  id                String    @id @default(cuid())
+  name              String    @unique
+  url               String
+  intervalMinutes   Int       @default(5)
+  enabled           Boolean   @default(true)
+  lastCheckedAt     DateTime?
+  lastStatus        String    @default("unknown")  // up | down | unknown
+  consecutiveFails  Int       @default(0)
+  createdBy         String
+  createdAt         DateTime  @default(now())
+
+  @@index([enabled])
+}
+
+model Reminder {
+  id        String   @id @default(cuid())
+  message   String
+  fireAt    DateTime
+  fired     Boolean  @default(false)
+  createdBy String
+  createdAt DateTime @default(now())
+
+  @@index([fired])
+  @@index([fireAt])
+}
+
+model SafeCommand {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  command     String
+  description String?
+  createdBy   String
+  createdAt   DateTime @default(now())
+}
+
+model SysMetric {
+  id        String   @id @default(cuid())
+  cpuPct    Float
+  ramPct    Float
+  diskPct   Float
+  tempC     Float?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+model Note {
+  id        String   @id @default(cuid())
+  content   String
+  userId    String
+  createdAt DateTime @default(now())
+}
+
+model TimeEntry {
+  id          String    @id @default(cuid())
+  project     String
+  userId      String
+  startedAt   DateTime  @default(now())
+  stoppedAt   DateTime?
+  durationMs  Int?
+  note        String?
+}
+
+model Expense {
+  id        String   @id @default(cuid())
+  amount    Float
+  category  String
+  note      String?
+  userId    String
+  createdAt DateTime @default(now())
+}
+
+model VaultEntry {
+  id             String   @id @default(cuid())
+  key            String   @unique
+  encryptedValue String
+  userId         String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+model Clip {
+  id        String   @id @default(cuid())
+  content   String
+  label     String?
+  userId    String
+  createdAt DateTime @default(now())
+}
+
+model RssFeed {
+  id          String    @id @default(cuid())
+  name        String    @unique
+  url         String
+  enabled     Boolean   @default(true)
+  lastChecked DateTime?
+  createdAt   DateTime  @default(now())
+}
+
+model PriceWatcher {
+  id        String   @id @default(cuid())
+  symbol    String
+  threshold Float
+  direction String   @default("above")
+  enabled   Boolean  @default(true)
+  lastPrice Float?
+  userId    String
+  createdAt DateTime @default(now())
+
+  @@unique([symbol, userId])
+}
+
+model WatchedProcess {
+  id             String    @id @default(cuid())
+  name           String    @unique
+  command        String
+  restartCommand String?
+  autoRestart    Boolean   @default(false)
+  restartCount   Int       @default(0)
+  enabled        Boolean   @default(true)
+  lastSeen       DateTime?
+  lastRestart    DateTime?
+  userId         String
+  createdAt      DateTime  @default(now())
+}
+
+model Contact {
+  id        String   @id @default(cuid())
+  name      String
+  email     String
+  userId    String
+  notes     String?
+  createdAt DateTime @default(now())
+
+  @@unique([name, userId])
+}
+
+model Appointment {
+  id          String    @id @default(cuid())
+  title       String
+  contactName String?
+  dueDate     DateTime?
+  done        Boolean   @default(false)
+  nagCount    Int       @default(0)
+  lastNagAt   DateTime?
+  userId      String
+  createdAt   DateTime  @default(now())
+}
+
+model EmailDraft {
+  id          String    @id @default(cuid())
+  to          String
+  subject     String
+  body        String
+  contactName String?
+  sent        Boolean   @default(false)
+  sentAt      DateTime?
+  userId      String
+  createdAt   DateTime  @default(now())
+}
+
+model CalendarEvent {
+  id          String    @id @default(cuid())
+  gcalId      String?
+  title       String
+  description String?
+  startTime   DateTime
+  endTime     DateTime?
+  location    String?
+  userId      String
+  synced      Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+}
+
+model Todo {
+  id          String    @id @default(cuid())
+  title       String
+  notes       String?
+  priority    String    @default("normal")
+  status      String    @default("pending")
+  dueDate     DateTime?
+  category    String?
+  userId      String
+  completedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}

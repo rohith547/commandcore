@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CommandCore Dashboard</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #0f1117; --card: #1a1d27; --border: #2a2d3d; --text: #e2e8f0;
+      --muted: #64748b; --green: #22c55e; --red: #ef4444; --yellow: #f59e0b;
+      --blue: #3b82f6; --purple: #a855f7;
+    }
+    body { font-family: 'SF Pro Display', 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+    header { display: flex; align-items: center; gap: 12px; padding: 20px 28px; border-bottom: 1px solid var(--border); }
+    header h1 { font-size: 1.4rem; font-weight: 700; }
+    header .badge { background: var(--blue); color: #fff; font-size: 0.7rem; padding: 2px 8px; border-radius: 99px; font-weight: 600; }
+    .last-refresh { margin-left: auto; color: var(--muted); font-size: 0.8rem; }
+    main { padding: 24px 28px; display: grid; gap: 24px; }
+    .stats-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 16px; }
+    .stat-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px; }
+    .stat-card .label { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
+    .stat-card .value { font-size: 2rem; font-weight: 700; margin-top: 4px; }
+    .stat-card .sub { font-size: 0.8rem; color: var(--muted); margin-top: 2px; }
+    .section { background: var(--card); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+    .section-header { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid var(--border); }
+    .section-header h2 { font-size: 0.95rem; font-weight: 600; }
+    .section-header .count { background: var(--border); color: var(--muted); font-size: 0.75rem; padding: 2px 8px; border-radius: 99px; }
+    table { width: 100%; border-collapse: collapse; }
+    th { text-align: left; font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; padding: 10px 20px; border-bottom: 1px solid var(--border); }
+    td { padding: 10px 20px; font-size: 0.85rem; border-bottom: 1px solid var(--border); }
+    tr:last-child td { border-bottom: none; }
+    .pill { display: inline-block; padding: 2px 8px; border-radius: 99px; font-size: 0.72rem; font-weight: 600; }
+    .pill-success { background: #14532d; color: var(--green); }
+    .pill-failed  { background: #450a0a; color: var(--red); }
+    .pill-dead    { background: #1c1917; color: #a8a29e; border: 1px solid #44403c; }
+    .pill-running { background: #1e3a5f; color: var(--blue); }
+    .pill-queued  { background: #312e81; color: #818cf8; }
+    .pill-cancelled { background: #1c1917; color: var(--muted); }
+    .pill-info     { background: #0c4a6e; color: #38bdf8; }
+    .pill-warning  { background: #451a03; color: var(--yellow); }
+    .pill-error    { background: #450a0a; color: var(--red); }
+    .pill-critical { background: #4c0519; color: #fb7185; }
+    .pill-unread   { background: #431407; color: var(--yellow); }
+    .pill-read     { background: var(--border); color: var(--muted); }
+    .empty { text-align: center; color: var(--muted); padding: 32px; font-size: 0.9rem; }
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+    @media (max-width: 768px) { .two-col { grid-template-columns: 1fr; } }
+    .metrics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0; }
+    .metric-row { padding: 10px 20px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; font-size: 0.85rem; }
+    .metric-row:last-child { border-bottom: none; }
+    .metric-row .key { color: var(--muted); }
+    .metric-row .val { font-weight: 600; }
+    .retry-btn { background: none; border: 1px solid var(--border); color: var(--muted); padding: 2px 8px; border-radius: 6px; cursor: pointer; font-size: 0.75rem; }
+    .retry-btn:hover { border-color: var(--blue); color: var(--blue); }
+  </style>
+</head>
+<body>
+  <header>
+    <span style="font-size:1.6rem">⚡</span>
+    <h1>CommandCore</h1>
+    <span class="badge">Dashboard</span>
+    <span class="last-refresh" id="lastRefresh">Loading…</span>
+  </header>
+  <main>
+    <div class="stats-row" id="statsRow">
+      <div class="stat-card"><div class="label">Total Jobs</div><div class="value" id="statTotal">–</div></div>
+      <div class="stat-card"><div class="label">Running</div><div class="value" style="color:var(--blue)" id="statRunning">–</div></div>
+      <div class="stat-card"><div class="label">Failed / Dead</div><div class="value" style="color:var(--red)" id="statFailed">–</div></div>
+      <div class="stat-card"><div class="label">Unread Alerts</div><div class="value" style="color:var(--yellow)" id="statAlerts">–</div></div>
+      <div class="stat-card"><div class="label">Uptime</div><div class="value" id="statUptime">–</div><div class="sub" id="statVersion"></div></div>
+    </div>
+
+    <div class="two-col">
+      <!-- Jobs -->
+      <div class="section">
+        <div class="section-header"><h2>Recent Jobs</h2><span class="count" id="jobCount">0</span></div>
+        <table>
+          <thead><tr><th>ID</th><th>Action</th><th>Status</th><th>Age</th></tr></thead>
+          <tbody id="jobsTable"><tr><td colspan="4" class="empty">Loading…</td></tr></tbody>
+        </table>
+      </div>
+
+      <!-- Alerts -->
+      <div class="section">
+        <div class="section-header"><h2>Recent Alerts</h2><span class="count" id="alertCount">0</span></div>
+        <table>
+          <thead><tr><th>Severity</th><th>Title</th><th>Count</th><th>Age</th></tr></thead>
+          <tbody id="alertsTable"><tr><td colspan="4" class="empty">Loading…</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Dead Jobs -->
+    <div class="section" id="deadSection" style="display:none">
+      <div class="section-header"><h2>💀 Dead Letter Queue</h2><span class="count" id="deadCount">0</span></div>
+      <table>
+        <thead><tr><th>ID</th><th>Action</th><th>Error</th><th>Age</th><th></th></tr></thead>
+        <tbody id="deadTable"></tbody>
+      </table>
+    </div>
+
+    <!-- Metrics -->
+    <div class="section">
+      <div class="section-header"><h2>System Metrics</h2></div>
+      <div id="metricsContainer" class="metrics-grid"></div>
+    </div>
+  </main>
+
+  <script>
+    const API = '';  // same origin
+
+    function ago(dateStr) {
+      const diff = Date.now() - new Date(dateStr).getTime();
+      if (diff < 60000) return Math.floor(diff / 1000) + 's ago';
+      if (diff < 3600000) return Math.floor(diff / 60000) + 'm ago';
+      if (diff < 86400000) return Math.floor(diff / 3600000) + 'h ago';
+      return Math.floor(diff / 86400000) + 'd ago';
+    }
+
+    function pill(status) {
+      return `<span class="pill pill-${status}">${status}</span>`;
+    }
+
+    function fmtUptime(seconds) {
+      const d = Math.floor(seconds / 86400);
+      const h = Math.floor((seconds % 86400) / 3600);
+      const m = Math.floor((seconds % 3600) / 60);
+      if (d > 0) return `${d}d ${h}h`;
+      if (h > 0) return `${h}h ${m}m`;
+      return `${m}m ${Math.floor(seconds % 60)}s`;
+    }
+
+    async function fetchJSON(url) {
+      const apiKey = localStorage.getItem('cc_api_key') || '';
+      const res = await fetch(API + url, apiKey ? { headers: { 'x-api-key': apiKey } } : {});
+      if (!res.ok) throw new Error(`${res.status}`);
+      return res.json();
+    }
+
+    async function refresh() {
+      try {
+        const [jobs, alerts, health] = await Promise.all([
+          fetchJSON('/api/jobs?limit=20'),
+          fetchJSON('/api/alerts?limit=20'),
+          fetchJSON('/api/health'),
+        ]);
+
+        // Stats
+        const jobList = jobs.jobs ?? [];
+        const alertList = alerts.alerts ?? [];
+        document.getElementById('statTotal').textContent = jobList.length;
+        document.getElementById('statRunning').textContent = jobList.filter(j => j.status === 'running' || j.status === 'queued').length;
+        document.getElementById('statFailed').textContent = jobList.filter(j => j.status === 'failed' || j.status === 'dead').length;
+        document.getElementById('statAlerts').textContent = alertList.filter(a => !a.isRead).length;
+        document.getElementById('statUptime').textContent = fmtUptime(health.uptime ?? 0);
+        document.getElementById('statVersion').textContent = health.version ?? '';
+
+        // Jobs table
+        document.getElementById('jobCount').textContent = jobList.length;
+        const jobsHtml = jobList.length === 0
+          ? '<tr><td colspan="4" class="empty">No jobs yet</td></tr>'
+          : jobList.map(j => `<tr>
+              <td><code>${j.id.slice(0,8)}</code></td>
+              <td>${j.actionType}</td>
+              <td>${pill(j.status)}</td>
+              <td>${ago(j.createdAt)}</td>
+            </tr>`).join('');
+        document.getElementById('jobsTable').innerHTML = jobsHtml;
+
+        // Alerts table
+        document.getElementById('alertCount').textContent = alertList.length;
+        const alertsHtml = alertList.length === 0
+          ? '<tr><td colspan="4" class="empty">No alerts</td></tr>'
+          : alertList.map(a => `<tr>
+              <td>${pill(a.severity)}</td>
+              <td style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${a.title}">${a.title}</td>
+              <td>${a.dedupCount > 1 ? `<b>${a.dedupCount}x</b>` : '1'}</td>
+              <td>${ago(a.createdAt)}</td>
+            </tr>`).join('');
+        document.getElementById('alertsTable').innerHTML = alertsHtml;
+
+        // Dead jobs
+        const dead = jobList.filter(j => j.status === 'dead');
+        if (dead.length > 0) {
+          document.getElementById('deadSection').style.display = '';
+          document.getElementById('deadCount').textContent = dead.length;
+          document.getElementById('deadTable').innerHTML = dead.map(j => `<tr>
+            <td><code>${j.id.slice(0,8)}</code></td>
+            <td>${j.actionType}</td>
+            <td style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)">${j.errorMessage ?? '—'}</td>
+            <td>${ago(j.createdAt)}</td>
+            <td><button class="retry-btn" onclick="retryJob('${j.id}')">Retry</button></td>
+          </tr>`).join('');
+        } else {
+          document.getElementById('deadSection').style.display = 'none';
+        }
+
+        document.getElementById('lastRefresh').textContent = 'Updated ' + new Date().toLocaleTimeString();
+      } catch (err) {
+        document.getElementById('lastRefresh').textContent = 'Error: ' + err.message;
+      }
+
+      // Metrics (separate, non-critical)
+      try {
+        const res = await fetch(API + '/metrics');
+        const text = await res.text();
+        const lines = text.split('\n').filter(l => l && !l.startsWith('#'));
+        const container = document.getElementById('metricsContainer');
+        container.innerHTML = lines.slice(0, 20).map(l => {
+          const [key, val] = l.split(' ');
+          return `<div class="metric-row"><span class="key">${key}</span><span class="val">${parseFloat(val).toLocaleString()}</span></div>`;
+        }).join('');
+      } catch { /* metrics are optional */ }
+    }
+
+    async function retryJob(id) {
+      const apiKey = localStorage.getItem('cc_api_key') || '';
+      try {
+        await fetch(API + '/api/jobs/' + id + '/retry', {
+          method: 'POST',
+          headers: { 'x-api-key': apiKey },
+        });
+        await refresh();
+      } catch (err) {
+        alert('Retry failed: ' + err.message);
+      }
+    }
+
+    // Check for API key in URL hash (e.g. /dashboard#key=abc123)
+    const hash = location.hash.slice(1);
+    if (hash.startsWith('key=')) localStorage.setItem('cc_api_key', hash.slice(4));
+
+    refresh();
+    setInterval(refresh, 15000); // auto-refresh every 15s
+  </script>
+</body>
+</html>
